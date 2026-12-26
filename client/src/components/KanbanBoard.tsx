@@ -22,8 +22,8 @@ const ALL = ["applications", "all"];
 const STEP = 1024;
 // The bar deepens as an application gets further; green and red mark the outcomes.
 const STAGE_COLOR: Record<Stage, string> = {
-  Wishlist: "#b9c1d6", Applied: "#8f9be0", OA: "#6877dd", Technical: "#3346d3",
-  HR: "#28338f", Offer: "#17804f", Rejected: "#b4232f",
+  Wishlist: "#c9ced8", Applied: "#8a93a8", OA: "#384358", Technical: "#161E2F",
+  HR: "#541A2E", Offer: "#FFA586", Rejected: "#B51A2B",
 };
 const PRIORITY_STYLE = { High: "bg-red-50 text-danger", Medium: "bg-amber-50 text-amber-800", Low: "bg-slate-100 text-muted" };
 
@@ -52,7 +52,7 @@ function Card({ app, onOpen }: { app: Application; onOpen: () => void }) {
       {...listeners}
       onClick={onOpen}
       onKeyDown={(e) => { listeners?.onKeyDown?.(e); if (e.key === "Enter") onOpen(); }}
-      className={`cursor-grab rounded-lg border border-line bg-white p-3 select-none ${isDragging ? "opacity-40" : ""}`}
+      className={`cursor-grab rounded border border-line bg-white p-3 shadow-sm select-none hover:border-accent ${isDragging ? "opacity-40" : ""}`}
     >
       <CardBody app={app} />
     </li>
@@ -62,11 +62,12 @@ function Card({ app, onOpen }: { app: Application; onOpen: () => void }) {
 function Column({ stage, apps, onOpen }: { stage: Stage; apps: Application[]; onOpen: (id: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage });
   return (
-    <section className="flex w-64 shrink-0 flex-col">
-      <div className="h-1.5 rounded-full" style={{ background: STAGE_COLOR[stage] }} />
-      <h2 className="flex justify-between py-2 font-bold">{stage}<span className="text-muted">{apps.length}</span></h2>
+    <section className="flex w-64 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-slate-100">
+      <h2 className="flex justify-between border-t-4 bg-white px-3 py-2 font-bold" style={{ borderColor: STAGE_COLOR[stage] }}>
+        {stage}<span className="rounded bg-ground px-2 text-sm text-muted">{apps.length}</span>
+      </h2>
       <SortableContext items={apps.map((a) => a.id)} strategy={verticalListSortingStrategy}>
-        <ul ref={setNodeRef} className={`min-h-32 flex-1 space-y-2 overflow-y-auto rounded-lg p-1 ${isOver ? "bg-accent/10" : ""}`}>
+        <ul ref={setNodeRef} className={`min-h-32 flex-1 space-y-2 overflow-y-auto p-2 ${isOver ? "bg-accent/10" : ""}`}>
           {apps.map((app) => <Card key={app.id} app={app} onOpen={() => onOpen(app.id)} />)}
           {apps.length === 0 && <li className="rounded-lg border border-dashed border-line p-3 text-sm text-muted">Drop a card here</li>}
         </ul>
