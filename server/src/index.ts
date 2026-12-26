@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
@@ -13,6 +15,8 @@ import { statsRouter } from "./routes/stats";
 
 const app = express();
 app.disable("x-powered-by");
+// The host's proxy sits in front, so rate limits need the real visitor address.
+if (env.NODE_ENV === "production") app.set("trust proxy", 1);
 app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
 // CORS does not stop a request from being sent, so reject writes from other origins.
 app.use((req, _res, next) => {
@@ -33,6 +37,15 @@ app.use("/api/auth", authRouter);
 app.use("/api/applications", applicationsRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/stats", statsRouter);
+// In production this one server also serves the built React app.
+const clientDir = fileURLToPath(new URL("../../client/dist", import.meta.url));
+if (env.NODE_ENV === "production" && existsSync(clientDir)) {
+  app.use(express.static(clientDir));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || /^\/api(\/|$)/.test(req.path)) return next();
+    res.sendFile("index.html", { root: clientDir });
+  });
+}
 app.use(() => {
   throw new HttpError(404, "Route not found");
 });

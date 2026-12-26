@@ -18,7 +18,11 @@ const schema = z.object({
   REMINDER_WEBHOOK_URL: z.preprocess((v) => v || undefined, z.url().optional()),
 });
 
-const parsed = schema.safeParse(process.env);
+// Render provides the public address of the site, so it need not be typed in by hand.
+const parsed = schema.safeParse({
+  ...process.env,
+  CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || process.env.RENDER_EXTERNAL_URL,
+});
 if (!parsed.success) {
   console.error("Invalid environment variables:\n" + z.prettifyError(parsed.error));
   process.exit(1);
