@@ -1,4 +1,4 @@
-import { STAGES, type Stage } from "@tracker/shared";
+import type { Stage } from "@tracker/shared";
 import { asc, eq, getTableColumns } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../db/index";
@@ -56,33 +56,25 @@ statsRouter.get("/summary", async (req, res) => {
 
   const thisMonday = new Date(`${mondayOf(new Date(Date.now() + 5.5 * 3_600_000))}T00:00:00Z`).getTime();
   const weekly = Array.from({ length: 12 }, (_, i) => {
-    const weekStart = new Date(thisMonday - (11 - i) * 7 * DAY).toISOString().slice(0, 10);
-    const count = apps.filter((a) => a.appliedDate && mondayOf(new Date(a.appliedDate)) === weekStart).length;
-    return { weekStart, count };
+    const week = new Date(thisMonday - (11 - i) * 7 * DAY).toISOString().slice(0, 10);
+    const count = apps.filter((a) => a.appliedDate && mondayOf(new Date(a.appliedDate)) === week).length;
+    return { week, count };
   });
 
-  const sources = [...Map.groupBy(applied, (f) => f.app.sourcePortal || "Unknown")]
-    .map(([source, group]) => ({
-      source,
-      applications: group.length,
-      interviews: group.filter((f) => f.interviewed).length,
-      offers: group.filter((f) => f.offered).length,
-    }))
-    .sort((a, b) => b.applications - a.applications);
+  const sourceBreakdown = [...Map.groupBy(applied, (f) => f.app.sourcePortal || "Unknown")]
+    .map(([source, group]) => ({ source, count: group.length, offers: group.filter((f) => f.offered).length }))
+    .sort((a, b) => b.count - a.count);
 
   res.json({
     kpis: {
       total: apps.length,
       activePipeline: apps.filter((a) => ACTIVE.includes(a.stage)).length,
-      oaToInterviewPercent: percent(oa.filter((f) => f.interviewed || f.offered).length, oa.length),
-      offerRatePercent: percent(applied.filter((f) => f.offered).length, applied.length),
-      avgDaysToResponse: times.length ? Math.round((times.reduce((a, b) => a + b, 0) / times.length) * 10) / 10 : null,
+      oaToInterviewRate: percent(oa.filter((f) => f.interviewed || f.offered).length, oa.length),
+      offerRate: percent(applied.filter((f) => f.offered).length, applied.length),
+      avgResponseDays: times.length ? Math.round((times.reduce((a, b) => a + b, 0) / times.length) * 10) / 10 : null,
     },
-    charts: {
-      currentStages: STAGES.map((stage) => ({ stage, count: apps.filter((a) => a.stage === stage).length })),
-      funnel,
-      weekly,
-      sources,
-    },
+    stageFunnel: funnel,
+    weeklyTrend: weekly,
+    sourceBreakdown,
   });
 });

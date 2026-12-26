@@ -44,8 +44,7 @@ export const updateApplicationSchema = applicationFields.partial()
 
 export const moveApplicationSchema = z.strictObject({
   stage: z.enum(STAGES),
-  previousId: idSchema.nullish(), // card directly above the drop position
-  nextId: idSchema.nullish(), // card directly below the drop position
+  position_index: z.number(), // computed by the client (fractional indexing)
 });
 
 export const applicationFiltersSchema = z.object({

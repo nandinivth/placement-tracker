@@ -24,23 +24,20 @@ eventsRouter.get("/", async (req, res) => {
   res.json({ events });
 });
 
-// Buckets do not overlap: next72h means 24-72h away, next7d means 72h-7d away.
+// Every open event that is overdue or due within 7 days, soonest first.
 eventsRouter.get("/due-soon", async (req, res) => {
-  const now = Date.now();
-  const hours = (n: number) => now + n * 3_600_000;
-  const rows = await withApplication().where(and(
-    eq(applicationEvents.userId, userIdOf(req)),
-    isNull(applicationEvents.completedAt),
-    lte(applicationEvents.scheduledAt, new Date(hours(168))),
-  )).orderBy(asc(applicationEvents.scheduledAt));
-  const between = (from: number, to: number) =>
-    rows.filter((e) => e.scheduledAt.getTime() > from && e.scheduledAt.getTime() <= to);
-  res.json({
-    overdue: between(-Infinity, now),
-    next24h: between(now, hours(24)),
-    next72h: between(hours(24), hours(72)),
-    next7d: between(hours(72), hours(168)),
-  });
+  const userId = userIdOf(req);
+  const [rows, sent] = await Promise.all([
+    withApplication().where(and(
+      eq(applicationEvents.userId, userId),
+      isNull(applicationEvents.completedAt),
+      lte(applicationEvents.scheduledAt, new Date(Date.now() + 7 * 86_400_000)),
+    )).orderBy(asc(applicationEvents.scheduledAt)),
+    db.select({ eventId: notificationLogs.eventId }).from(notificationLogs)
+      .where(and(eq(notificationLogs.userId, userId), eq(notificationLogs.status, "Sent"))),
+  ]);
+  const sentIds = new Set(sent.map((log) => log.eventId));
+  res.json(rows.map((event) => ({ ...event, reminderSent: sentIds.has(event.id) })));
 });
 
 eventsRouter.post("/", async (req, res) => {

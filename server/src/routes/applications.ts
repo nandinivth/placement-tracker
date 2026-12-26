@@ -1,5 +1,5 @@
 import {
-  applicationFiltersSchema, createApplicationSchema, moveApplicationSchema, updateApplicationSchema, type Stage,
+  applicationFiltersSchema, createApplicationSchema, createEventSchema, moveApplicationSchema, updateApplicationSchema, type Stage,
 } from "@tracker/shared";
 import { and, asc, eq, ilike, max, ne, or } from "drizzle-orm";
 import { Router } from "express";
@@ -82,39 +82,21 @@ applicationsRouter.delete("/:id", async (req, res) => {
   res.status(204).end();
 });
 
-async function positionFor(tx: Tx, userId: string, id: string, stage: Stage, previousId?: string | null, nextId?: string | null) {
+// When repeated midpoints leave no room between two cards, renumber the column.
+async function rebalanceIfCrowded(tx: Tx, userId: string, stage: Stage) {
   const column = await tx.select({ id: applications.id, position: applications.positionIndex }).from(applications)
-    .where(and(eq(applications.userId, userId), eq(applications.stage, stage), ne(applications.id, id)))
+    .where(and(eq(applications.userId, userId), eq(applications.stage, stage)))
     .orderBy(asc(applications.positionIndex), asc(applications.createdAt));
-
-  const find = (neighbour: string) => {
-    const i = column.findIndex((card) => card.id === neighbour);
-    if (i < 0) throw new HttpError(409, "Board is out of date; reload and try again");
-    return i;
-  };
-  const index = previousId ? find(previousId) + 1 : nextId ? find(nextId) : column.length;
-  if (previousId && nextId && find(nextId) !== index) {
-    throw new HttpError(409, "Board is out of date; reload and try again");
-  }
-
-  const above = column[index - 1]?.position;
-  const below = column[index]?.position;
-  if (above === undefined) return below === undefined ? STEP : below - STEP;
-  if (below === undefined) return above + STEP;
-  const middle = (above + below) / 2;
-  if (below - above > 1e-6 && middle > above && middle < below) return middle;
-
-  // No precision left between the neighbours: renumber the column, leaving a gap at `index`.
+  if (!column.some((card, i) => i > 0 && card.position - column[i - 1].position < 1e-6)) return;
   for (const [i, card] of column.entries()) {
-    await tx.update(applications).set({ positionIndex: (i < index ? i + 1 : i + 2) * STEP })
+    await tx.update(applications).set({ positionIndex: (i + 1) * STEP })
       .where(and(eq(applications.id, card.id), eq(applications.userId, userId)));
   }
-  return (index + 1) * STEP;
 }
 
 applicationsRouter.patch("/:id/move", async (req, res) => {
   const { id } = await ownedApplication(req, req.params.id);
-  const { stage, previousId, nextId } = moveApplicationSchema.parse(req.body);
+  const { stage, position_index } = moveApplicationSchema.parse(req.body);
   const userId = userIdOf(req);
 
   const moved = await db.transaction(async (tx) => {
@@ -123,15 +105,32 @@ applicationsRouter.patch("/:id/move", async (req, res) => {
     const [current] = await tx.select().from(applications).where(own).for("update");
     if (!current) throw new HttpError(404, "Application not found");
 
-    const positionIndex = await positionFor(tx, userId, id, stage, previousId, nextId);
     const firstApplication = !current.appliedDate && stage !== "Wishlist" && stage !== "Rejected";
-    const [row] = await tx.update(applications)
-      .set({ stage, positionIndex, appliedDate: firstApplication ? todayInIndia() : current.appliedDate })
-      .where(own).returning();
+    await tx.update(applications)
+      .set({ stage, positionIndex: position_index, appliedDate: firstApplication ? todayInIndia() : current.appliedDate })
+      .where(own);
     if (current.stage !== stage) {
       await tx.insert(statusHistory).values({ applicationId: id, fromStage: current.stage, toStage: stage });
     }
+    await rebalanceIfCrowded(tx, userId, stage);
+    const [row] = await tx.select().from(applications).where(own);
     return row;
   });
   res.json({ application: moved });
+});
+
+applicationsRouter.get("/:id/events", async (req, res) => {
+  const { id } = await ownedApplication(req, req.params.id);
+  const events = await db.select().from(applicationEvents)
+    .where(and(eq(applicationEvents.applicationId, id), eq(applicationEvents.userId, userIdOf(req))))
+    .orderBy(asc(applicationEvents.scheduledAt));
+  res.json({ events });
+});
+
+applicationsRouter.post("/:id/events", async (req, res) => {
+  const { id } = await ownedApplication(req, req.params.id);
+  const { scheduledAt, ...input } = createEventSchema.parse({ ...req.body, applicationId: id });
+  const [event] = await db.insert(applicationEvents)
+    .values({ ...input, userId: userIdOf(req), scheduledAt: new Date(scheduledAt) }).returning();
+  res.status(201).json({ event });
 });
