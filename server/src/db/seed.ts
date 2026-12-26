@@ -1,5 +1,5 @@
-import { randomBytes, scryptSync } from "node:crypto";
 import { formatCompensation, type JobType, type Stage } from "@tracker/shared";
+import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { db, pool } from "./index";
 import { applicationEvents, applications, notificationLogs, statusHistory, users } from "./schema";
@@ -8,11 +8,6 @@ const DAY = 86_400_000;
 const now = Date.now();
 const fromNow = (days: number) => new Date(now + days * DAY);
 const EMAIL = "aarav.sharma@example.com";
-
-function hashPassword(password: string): string {
-  const salt = randomBytes(16);
-  return `scrypt$${salt.toString("hex")}$${scryptSync(password, salt, 64).toString("hex")}`;
-}
 
 type Row = [
   company: string, role: string, jobType: JobType, amount: number, location: string,
@@ -56,7 +51,7 @@ async function seed(): Promise<void> {
     const [user] = await tx.insert(users).values({
       name: "Aarav Sharma",
       email: EMAIL,
-      passwordHash: hashPassword(process.env.SEED_USER_PASSWORD || "Placement@123"),
+      passwordHash: await bcrypt.hash(process.env.SEED_USER_PASSWORD || "Placement@123", 12),
       targetRole: "Software Development Engineer",
       targetCtcLpa: 18,
     }).returning();

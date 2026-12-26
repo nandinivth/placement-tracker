@@ -105,6 +105,20 @@ export const notificationLogs = pgTable("notification_logs", {
     foreignColumns: [applicationEvents.id, applicationEvents.userId],
   }).onDelete("cascade"),
   index("notification_logs_user_idx").on(t.userId, t.sentAt),
-  index("notification_logs_event_idx").on(t.eventId),
-  uniqueIndex("notification_logs_sent_once_uq").on(t.eventId, t.channel).where(sql`${t.status} = 'Sent'`),
+  // One row per event and channel makes reminder sends idempotent.
+  uniqueIndex("notification_logs_event_channel_uq").on(t.eventId, t.channel),
+]);
+
+export const refreshTokens = pgTable("refresh_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  familyId: uuid("family_id").notNull(), // one family per login
+  tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+  expiresAt: timestamptz("expires_at").notNull(),
+  revokedAt: timestamptz("revoked_at"),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("refresh_tokens_hash_uq").on(t.tokenHash),
+  index("refresh_tokens_family_idx").on(t.familyId),
+  index("refresh_tokens_user_idx").on(t.userId),
 ]);
