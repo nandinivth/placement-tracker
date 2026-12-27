@@ -11,6 +11,11 @@ A full-stack app for students to track internship, full-time and PPO application
 - Email and password sign-in with rotating refresh tokens
 - Background reminder job (email delivery is a console stub; an optional webhook is supported)
 
+## Screenshots
+
+![Kanban board](docs/board.png)
+
+![Dashboard](docs/dashboard.png)
 ## Tech stack
 
 | Layer | Technology |
