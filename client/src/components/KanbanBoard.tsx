@@ -10,6 +10,7 @@ import { Plus, Search } from "lucide-react";
 import { useDeferredValue, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
+import { downloadApplications } from "../lib/exportCsv";
 import type { Application } from "../lib/types";
 import { ApplicationDrawer } from "./ApplicationDrawer";
 import { ApplicationFields, readApplicationForm } from "./ApplicationFields";
@@ -211,7 +212,8 @@ export function KanbanBoard() {
         {dropdown("job_type", "Job type", JOB_TYPES)}
         {dropdown("priority", "Priority", PRIORITIES)}
         {dropdown("work_mode", "Work mode", WORK_MODES)}
-        <button className="btn-primary ml-auto" onClick={() => { create.reset(); setAdding(true); }}><Plus size={16} />Add application</button>
+        <button className="btn ml-auto" disabled={apps.length === 0} onClick={() => downloadApplications(apps)}>Download CSV</button>
+<button className="btn-primary" onClick={() => { create.reset(); setAdding(true); }}><Plus size={16} />Add application</button>
       </div>
 
       {error && <p role="alert" className="text-sm text-danger">{move.error ? "Move not saved: " : ""}{error.message}</p>}
